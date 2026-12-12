@@ -1,5 +1,6 @@
 .env
 chats.db*
+memory.db*
 reports/
 __pycache__/
 venv/
