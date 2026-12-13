@@ -1,16 +1,21 @@
 from langchain.messages import HumanMessage
 
-from agent import agent
+from agent import agent, store
+from memory import Context, clear_memories, get_memories
 
 
-def ask(user_input: str, thread_id: str) -> None:
+def ask(user_input: str, user_id: str, thread_id: str) -> None:
     """Send one message and print the answer as it is written."""
     config = {"configurable": {"thread_id": thread_id}}
     inputs = {"messages": [HumanMessage(user_input)]}  # only the NEW message
 
     print("Advisor: ", end="", flush=True)
     for chunk in agent.stream(
-        inputs, config, stream_mode=["updates", "messages"], version="v2"
+        inputs,
+        config,
+        context=Context(user_id=user_id),
+        stream_mode=["updates", "messages"],
+        version="v2",
     ):
         if chunk["type"] == "messages":
             # typing effect: print the text of the model's tokens
@@ -35,19 +40,35 @@ def ask(user_input: str, thread_id: str) -> None:
 
 def main() -> None:
     print("Career Recommendation System")
-    print("Commands: /switch (change student), /exit (quit)\n")
-    thread_id = input("Who is chatting? ").strip() or "student"
+    print("Commands: /new (new chat, same student), /switch (other student),")
+    print("          /memory (what I remember), /forget (delete memories), /exit\n")
+
+    user_id = input("Who is chatting? ").strip().lower() or "student"
+    chat_no = 1
 
     while True:
-        user_input = input(f"\n{thread_id}: ").strip()
+        user_input = input(f"\n{user_id}: ").strip()
         if not user_input:
             continue
         if user_input == "/exit":
             break
-        if user_input == "/switch":
-            thread_id = input("Who is chatting now? ").strip() or "student"
+        if user_input == "/new":
+            chat_no += 1
+            print(f"(new chat started, I still remember {user_id})")
             continue
-        ask(user_input, thread_id)
+        if user_input == "/switch":
+            user_id = input("Who is chatting now? ").strip().lower() or "student"
+            chat_no = 1
+            continue
+        if user_input == "/memory":
+            facts = get_memories(store, user_id)
+            print("\n".join(f"  {k}: {v}" for k, v in facts) or "  (nothing saved yet)")
+            continue
+        if user_input == "/forget":
+            clear_memories(store, user_id)
+            print("(all memories deleted)")
+            continue
+        ask(user_input, user_id, f"{user_id}-chat{chat_no}")
 
 
 if __name__ == "__main__":

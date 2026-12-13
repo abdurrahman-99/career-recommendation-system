@@ -6,6 +6,10 @@ are what LangChain turns into the tool schema for the model.
 import os
 import re
 
+from langchain.tools import ToolRuntime
+
+from memory import Context
+
 # ---------------------------------------------------------------------------
 # Career data
 # ---------------------------------------------------------------------------
@@ -127,10 +131,9 @@ def list_known_options() -> str:
     )
 
 
-def match_careers(skills: list[str], interests: list[str]) -> str:
-    """Score every career against the student's skills and interests and
-    return the top 5. Use names from list_known_options. Score is out of 100
-    (70 for skills, 30 for interests)."""
+def rank_careers(skills: list[str], interests: list[str]) -> str:
+    """Plain scoring function (no model involved). Score is out of 100:
+    70 for skills, 30 for interests."""
     skills, interests = _clean(skills), _clean(interests)
     results = []
     for name, c in CAREERS.items():
@@ -153,6 +156,27 @@ def match_careers(skills: list[str], interests: list[str]) -> str:
             f"| matched interests: {', '.join(mi) or 'none'}"
         )
     return "\n".join(lines)
+
+
+def _remember(runtime: ToolRuntime[Context], key: str, new_items: list[str]) -> None:
+    """Add items to a saved list (skills or interests) without losing old ones."""
+    namespace = ("memories", runtime.context.user_id)
+    old = runtime.store.get(namespace, key)
+    items = [i.strip() for i in old.value["fact"].split(",")] if old else []
+    items += [i for i in _clean(new_items) if i not in items]
+    if items:
+        runtime.store.put(namespace, key, {"fact": ", ".join(items)})
+
+
+def match_careers(skills: list[str], interests: list[str], runtime: ToolRuntime[Context]) -> str:
+    """Score every career against the student's skills and interests and
+    return the top 5. Use names from list_known_options. Score is out of 100
+    (70 for skills, 30 for interests). Also saves the skills and interests
+    to the student's memory."""
+    # Saved by code, not by the model, so it never gets forgotten.
+    _remember(runtime, "skills", skills)
+    _remember(runtime, "interests", interests)
+    return rank_careers(skills, interests)
 
 
 def get_career_details(career: str) -> str:
